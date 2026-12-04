@@ -1,13 +1,13 @@
 [
   {
     "date": "2026-12-04",
-    "total": 252675,
+    "total": 253719,
     "changes": [
       {
         "source": "⚔️技能/web_scraped_skills.jsonl",
-        "prev": 29129,
-        "curr": 29555,
-        "delta": 426
+        "prev": 29555,
+        "curr": 30599,
+        "delta": 1044
       }
     ]
   },
