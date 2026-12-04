@@ -3705,6 +3705,11 @@
                     panel.classList.remove('open'); btn.classList.remove('open');
                 }
             });
+
+            /* 打开网站时自动展开，直接显示最新一天的更新；点面板外任意处或 ✕ 收起 */
+            panel.classList.add('open');
+            btn.classList.add('open');
+            if (latest) { localStorage.setItem(CL_SEEN_KEY, latest); dot.classList.remove('show'); }
         }
 
         var v = '?v=' + Date.now();
