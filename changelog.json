@@ -1,43 +1,13 @@
 [
   {
     "date": "2026-12-04",
-    "total": 252249,
+    "total": 252675,
     "changes": [
       {
-        "source": "⚔️技能/another_eden_skills.jsonl",
-        "prev": 1669,
-        "curr": 1811,
-        "delta": 142
-      },
-      {
-        "source": "⚔️技能/fgo_skills.jsonl",
-        "prev": 1384,
-        "curr": 1393,
-        "delta": 9
-      },
-      {
-        "source": "⚔️技能/granblue_skills.jsonl",
-        "prev": 619,
-        "curr": 679,
-        "delta": 60
-      },
-      {
-        "source": "⚔️技能/one_piece_br_skills.jsonl",
-        "prev": 750,
-        "curr": 777,
-        "delta": 27
-      },
-      {
-        "source": "⚔️技能/pricone_skills.jsonl",
-        "prev": 1089,
-        "curr": 1128,
-        "delta": 39
-      },
-      {
         "source": "⚔️技能/web_scraped_skills.jsonl",
-        "prev": 1734,
-        "curr": 29129,
-        "delta": 27395
+        "prev": 29129,
+        "curr": 29555,
+        "delta": 426
       }
     ]
   },
