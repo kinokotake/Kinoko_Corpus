@@ -1557,6 +1557,138 @@
         return Array.from(byEffect, ([effect, name]) => `【${namePrefix}】【${name}】 効果：\n${effect}`);
     }
 
+    /* ── gamewith.jp パズドラ キャラページ ───────────────────────────
+       技能本文は「ステータス詳細」の表（th=スキル/リーダースキル）と、
+       アシスト等の「装備｜性能」表（td に【スキル】…）にある。
+       ドロップ等はアイコン画像なので alt を文字に戻す（火のドロップ×3 → 火、水、回復ドロップ）。
+       ページ内のリンクが多い表も対象にするため、汎用パーサとは別にする。 */
+    function padIconKey(img) {
+        const src = img.getAttribute('data-original') || img.getAttribute('src') || '';
+        return (src.match(/\/([^\/?]+)\.(?:png|jpe?g|gif|webp)/i) || [])[1] || '';
+    }
+
+    /* 「覚醒アイコン」等の汎用 alt は、同じ画像が別の箇所で具体名（2体攻撃 等）付きで出ていればそれに置き換える */
+    function padIconNames(doc) {
+        const names = {};
+        doc.querySelectorAll('img[alt]').forEach(img => {
+            const alt = img.getAttribute('alt') || '';
+            const key = padIconKey(img);
+            if (key && alt && !/アイコン$/.test(alt)) names[key] = alt;
+        });
+        return names;
+    }
+
+    function padCellText(cell, iconNames) {
+        const clone = cell.cloneNode(true);
+        clone.querySelectorAll('noscript, script, style').forEach(n => n.remove());
+        // 連続するアイコン画像を1語にまとめる
+        clone.querySelectorAll('img').forEach(img => {
+            if (img.dataset.padDone) return;
+            const run = [img];
+            let n = img.nextSibling;
+            while (n && (n.nodeName === 'IMG' || (n.nodeType === 3 && !n.textContent.trim()))) {
+                if (n.nodeName === 'IMG') run.push(n);
+                n = n.nextSibling;
+            }
+            run.forEach(i => { i.dataset.padDone = '1'; });
+            const alts = run.map(i => {
+                const alt = i.getAttribute('alt') || '';
+                if (alt === '覚醒アイコン' && iconNames && iconNames[padIconKey(i)]) return iconNames[padIconKey(i)];
+                return alt.replace(/のアイコン$/, '');
+            }).filter(Boolean);
+            const drops = alts.filter(a => /のドロップ$/.test(a));
+            const word = drops.length === alts.length && drops.length
+                ? drops.map(a => a.replace(/のドロップ$/, '')).join('、') + 'ドロップ'
+                : alts.join('、');
+            run.forEach((i, k) => { if (k === 0) i.replaceWith(word); else i.remove(); });
+        });
+        clone.querySelectorAll('br, hr').forEach(n => n.replaceWith('\n'));
+        return (clone.textContent || '').split('\n').map(scrapeCleanText).filter(Boolean).join('\n');
+    }
+
+    function isGamewithPadPage(url) {
+        try { return new URL(url).hostname.startsWith('xn--0ck4aw2h.'); } catch (_) { return false; }
+    }
+
+    function parseGamewithPadCharaPage(doc, charName, gameName) {
+        const root = doc.querySelector('#article-body') || doc.body;
+        if (!root) return [];
+        gameName = gameName || 'パズドラ';
+        const iconNames = padIconNames(doc);
+        const items = [];
+        const seen = new Set();
+        const add = (who, label, effect) => {
+            effect = (effect || '').trim();
+            if (!effect || (effect.match(/[぀-ヿ一-鿿]/g) || []).length < 6 || seen.has(effect)) return;
+            seen.add(effect);
+            items.push(`【${gameName}：${who}】【${label}】 効果：\n${effect}`);
+        };
+
+        let h3 = '';
+        root.querySelectorAll('h2, h3, table').forEach(el => {
+            if (el.tagName === 'H2') { h3 = ''; return; }
+            if (el.tagName === 'H3') { h3 = scrapeCleanText(el.textContent); return; }
+            if (el.parentElement && el.parentElement.closest('table')) return;
+            el.querySelectorAll('tr').forEach(tr => {
+                const cells = Array.from(tr.children).filter(c => c.tagName === 'TH' || c.tagName === 'TD');
+                if (cells.length !== 2) return;
+                const [a, b] = cells;
+                // ①ステータス詳細：th=スキル/リーダースキル、td=「技名（ターン：n）本文」
+                if (a.tagName === 'TH' && b.tagName === 'TD') {
+                    const label = scrapeCleanText(a.textContent);
+                    if (label !== 'スキル' && label !== 'リーダースキル') return;
+                    const nameEl = b.querySelector('.bolder, b, strong');
+                    const skillName = nameEl ? scrapeCleanText(nameEl.textContent) : '';
+                    let text = padCellText(b, iconNames);
+                    if (skillName && text.startsWith(skillName)) text = text.slice(skillName.length);
+                    text = text.replace(/^（ターン：[^）]*）\n?/, '').trim();
+                    add(h3 || charName, skillName ? `${label}：${skillName}` : label, text);
+                    return;
+                }
+                // ②アシスト・他の進化形態：td=名前 / td=【スキル】本文【覚醒スキル】(アイコン)
+                if (a.tagName === 'TD' && b.tagName === 'TD' && /【スキル】/.test(b.textContent)) {
+                    const who = scrapeCleanText(a.textContent).replace(/▶.*$/, '');
+                    const text = padCellText(b, iconNames);
+                    const m = text.match(/【スキル】\n?([\s\S]*?)(?:\n?【覚醒スキル】[\s\S]*)?$/);
+                    if (!m) return;
+                    const body = m[1].replace(/\n?（ターン：[^）]*）\s*$/, '').trim();
+                    add(who === 'アシスト進化' || who === '進化前' ? `${charName}（${who}）` : who, 'スキル', body);
+                }
+            });
+        });
+        return items;
+    }
+
+    /* gamewith.jp のランキング等の母ページ：キャラアイコンのリンクを集める。
+       ティア表（w-tier-table-ui）はリンクが d-link 属性に入っている。
+       「関連記事」以降のフッターと、ランキング記事等へのリンクは除く。 */
+    function detectGamewithCharaLinks(doc, baseUrl) {
+        const root = doc.querySelector('#article-body');
+        if (!root) return null;
+        let selfPath = '';
+        try { selfPath = new URL(baseUrl).pathname; } catch (_) {}
+        const list = [];
+        const seen = new Set();
+        const push = (href, name) => {
+            if (!href || !/\/article\/show\/\d+/.test(href)) return;
+            let full;
+            try { full = new URL(href, baseUrl).href; } catch (_) { return; }
+            if (new URL(full).pathname === selfPath || seen.has(full)) return;
+            if (/最強|ランキング|一覧|ガチャ|ダンジョン|評価基準|テンプレ/.test(name)) return;
+            seen.add(full);
+            list.push({ name, url: full });
+        };
+        root.querySelectorAll('[d-link]').forEach(el => push(el.getAttribute('d-link'), el.getAttribute('d-name') || ''));
+        let stop = false;
+        root.querySelectorAll('h2, a[href]').forEach(el => {
+            if (el.tagName === 'H2') { if (/関連記事/.test(el.textContent)) stop = true; return; }
+            if (stop) return;
+            const img = el.querySelector('img[alt$="のアイコン"]');
+            if (img) push(el.getAttribute('href'), img.getAttribute('alt').replace(/のアイコン$/, ''));
+        });
+        return list.length >= 3 ? list : null;
+    }
+
     /* gamewith.jp キャラ一覧：一覧はJSで描画され、データは gamewith-tool の S3 上の
        *_chara_datas*.js（{n:'キャラ名', a:'記事ID', ...} の配列）にある。
        ゲームのトップ等から貼られた場合は「キャラ一覧」リンクを辿ってから探す。 */
@@ -2390,22 +2522,33 @@
 
             // gamewith.jp キャラ攻略：①このページ自体がキャラページ → 単体解析
             //                        ②一覧/トップ → キャラデータJSから全キャラページを一括抓取
-            let gwSingle = [], gwCharaList = null;
+            let gwSingle = [], gwCharaList = null, gwFromPage = false;
+            const isPad = isGamewithPadPage(url);
             if (host.includes('gamewith.jp')) {
                 const h1 = scrapeCleanText(doc.querySelector('h1')?.textContent || '');
                 const isList = h1.includes('一覧');
                 // シャドバのカードページ（進化前/進化後）は従来の専用処理に任せる
                 const isSvCard = !isList && parseGamewithShadowverseCard(doc, '').length > 0;
                 if (!isList && !isSvCard) {
-                    gwSingle = parseGamewithCharaPage(doc, extractPageName(doc), extractGame8GameName(doc));
+                    gwSingle = isPad
+                        ? parseGamewithPadCharaPage(doc, extractPageName(doc), extractGame8GameName(doc))
+                        : parseGamewithCharaPage(doc, extractPageName(doc), extractGame8GameName(doc));
                 }
                 if (!isSvCard && gwSingle.length < 2) {
                     gwSingle = [];
                     statusEl.textContent = '⏳ 正在查找角色一覧数据...';
-                    // 一覧ページはそのページのデータJSだけを見る（「キャラ一覧」リンク辿りはトップ等のみ）
-                    gwCharaList = isList
-                        ? (findGamewithCharaDataScripts(html).length ? await detectGamewithCharaIndex(doc, html, url) : null)
-                        : await detectGamewithCharaIndex(doc, html, url);
+                    const hasDataJs = findGamewithCharaDataScripts(html).length > 0;
+                    // ランキング等の母ページ：ページ内のキャラアイコン（ティア表の d-link 含む）を辿る
+                    const pageLinks = (!isList || !hasDataJs) ? detectGamewithCharaLinks(doc, url) : null;
+                    if (pageLinks) {
+                        gwCharaList = pageLinks;
+                        gwFromPage = true;
+                    } else {
+                        // 一覧ページはそのページのデータJSだけを見る（「キャラ一覧」リンク辿りはトップ等のみ）
+                        gwCharaList = isList
+                            ? (hasDataJs ? await detectGamewithCharaIndex(doc, html, url) : null)
+                            : await detectGamewithCharaIndex(doc, html, url);
+                    }
                 }
             }
 
@@ -2417,11 +2560,13 @@
                 const estMin = Math.max(1, Math.round(total0 / 2 * 1.8 / 60));
                 const ans = window.prompt(
                     `检测到 ${total0} 个角色页面（全部抓取约需 ${estMin} 分钟，期间请不要关闭页面）。\n` +
-                    `要抓取多少个？从最新实装的角色开始算，填数字或直接确定全部抓取：`, String(total0));
+                    (gwFromPage
+                        ? `要抓取多少个？按页面上的顺序从前往后算，填数字或直接确定全部抓取：`
+                        : `要抓取多少个？从最新实装的角色开始算，填数字或直接确定全部抓取：`), String(total0));
                 if (ans === null) { statusEl.textContent = '已取消。'; return; }
                 const want = Math.max(1, Math.min(total0, parseInt(ans, 10) || total0));
-                // データは古い順に並んでいるので、新しい方から取る
-                const targets = gwCharaList.slice(-want).reverse();
+                // 一覧データは古い順に並んでいるので新しい方から取る。母ページのリンクはページ順のまま
+                const targets = gwFromPage ? gwCharaList.slice(0, want) : gwCharaList.slice(-want).reverse();
                 const total = targets.length;
                 // gamewith は短時間に大量アクセスすると一時的に 403（メンテ画面）を返すため、
                 // 同時2件＋間隔を空けて取得し、失敗分は時間を置いて最大2回まで再試行する
@@ -2432,7 +2577,9 @@
                     const charaHtml = await fetchHtmlViaProxy(charaUrl);
                     const charaDoc = new DOMParser().parseFromString(charaHtml, 'text/html');
                     const charName = extractPageName(charaDoc) || initName || charaUrl;
-                    return parseGamewithCharaPage(charaDoc, charName, extractGame8GameName(charaDoc));
+                    return isGamewithPadPage(charaUrl)
+                        ? parseGamewithPadCharaPage(charaDoc, charName, extractGame8GameName(charaDoc))
+                        : parseGamewithCharaPage(charaDoc, charName, extractGame8GameName(charaDoc));
                 };
                 let queue = targets;
                 for (let round = 0; round < 3 && queue.length; round++) {
