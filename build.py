@@ -83,19 +83,71 @@ def norm(p):
 
 source_counts = Counter(norm(item['source']) for item in corpus)
 
+# 複数ゲームが混在するファイル（手動抓取）は、本文先頭の【ゲーム名：…】でゲーム別にも数える
+MIXED_SOURCES = ('web_scraped',)
+GAME_RE = re.compile(r'^【([^】：]+)')
+game_counts = {}
+for item in corpus:
+    src = norm(item['source'])
+    if any(k in src for k in MIXED_SOURCES):
+        m = GAME_RE.match(item.get('text') or '')
+        game = m.group(1).strip() if m else '其他'
+        game_counts.setdefault(src, Counter())[game] += 1
+
 prev_counts = {}
 try:
     with open(COUNTS_FILE, 'r', encoding='utf-8') as f:
         prev_counts = json.load(f)
 except Exception:
     pass
+prev_games = prev_counts.pop('_games', {}) or {}
+
+def diff_games(src):
+    curr_g, prev_g = game_counts.get(src, {}), prev_games.get(src)
+    if prev_g is None:  # 旧スナップショットにゲーム別の数がない
+        return None
+    out = []
+    for g in sorted(set(curr_g) | set(prev_g)):
+        c, p = curr_g.get(g, 0), prev_g.get(g, 0)
+        if c != p:
+            out.append({'name': g, 'prev': p, 'curr': c, 'delta': c - p})
+    return out
 
 changes = []
 for src in sorted(set(list(source_counts.keys()) + list(prev_counts.keys()))):
     curr = source_counts.get(src, 0)
     prev = prev_counts.get(src, 0)
     if curr != prev:
-        changes.append({'source': src, 'prev': prev, 'curr': curr, 'delta': curr - prev})
+        ch = {'source': src, 'prev': prev, 'curr': curr, 'delta': curr - prev}
+        games = diff_games(src) if src in game_counts or src in prev_games else None
+        if games:
+            ch['games'] = games
+        changes.append(ch)
+
+def merge_same_day(old, new):
+    """同じ日の2回目以降の更新は上書きせず、その日最初の prev を保ったまま合算する"""
+    by_src = {c['source']: dict(c) for c in old.get('changes', [])}
+    for c in new['changes']:
+        o = by_src.get(c['source'])
+        if not o:
+            by_src[c['source']] = c
+            continue
+        o['curr'] = c['curr']
+        o['delta'] = o['curr'] - o['prev']
+        g_old = {g['name']: dict(g) for g in o.get('games', [])}
+        for g in c.get('games', []):
+            if g['name'] in g_old:
+                g_old[g['name']]['curr'] = g['curr']
+                g_old[g['name']]['delta'] = g['curr'] - g_old[g['name']]['prev']
+            else:
+                g_old[g['name']] = g
+        games = [g for g in g_old.values() if g['delta'] != 0]
+        if games:
+            o['games'] = sorted(games, key=lambda g: g['name'])
+        else:
+            o.pop('games', None)
+    merged = [c for c in by_src.values() if c['delta'] != 0]
+    return {'date': new['date'], 'total': new['total'], 'changes': sorted(merged, key=lambda c: c['source'])}
 
 if changes and prev_counts:
     today = datetime.date.today().isoformat()
@@ -107,7 +159,7 @@ if changes and prev_counts:
     except Exception:
         pass
     if log and log[0].get('date') == today:
-        log[0] = entry
+        log[0] = merge_same_day(log[0], entry)
     else:
         log.insert(0, entry)
     log = log[:12]
@@ -115,6 +167,8 @@ if changes and prev_counts:
         json.dump(log, f, ensure_ascii=False, indent=2)
     print(f"Changelog updated: {len(changes)} source(s) changed")
 
+snapshot = dict(source_counts)
+snapshot['_games'] = {src: dict(c) for src, c in game_counts.items()}
 with open(COUNTS_FILE, 'w', encoding='utf-8') as f:
-    json.dump(dict(source_counts), f, ensure_ascii=False, indent=2)
+    json.dump(snapshot, f, ensure_ascii=False, indent=2)
 print(f"Counts snapshot saved")

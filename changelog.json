@@ -4,10 +4,72 @@
     "total": 253719,
     "changes": [
       {
+        "source": "⚔️技能/another_eden_skills.jsonl",
+        "prev": 1669,
+        "curr": 1811,
+        "delta": 142
+      },
+      {
+        "source": "⚔️技能/fgo_skills.jsonl",
+        "prev": 1384,
+        "curr": 1393,
+        "delta": 9
+      },
+      {
+        "source": "⚔️技能/granblue_skills.jsonl",
+        "prev": 619,
+        "curr": 679,
+        "delta": 60
+      },
+      {
+        "source": "⚔️技能/one_piece_br_skills.jsonl",
+        "prev": 750,
+        "curr": 777,
+        "delta": 27
+      },
+      {
+        "source": "⚔️技能/pricone_skills.jsonl",
+        "prev": 1089,
+        "curr": 1128,
+        "delta": 39
+      },
+      {
         "source": "⚔️技能/web_scraped_skills.jsonl",
-        "prev": 29555,
+        "prev": 1734,
         "curr": 30599,
-        "delta": 1044
+        "delta": 28865,
+        "games": [
+          {
+            "name": "まどドラ",
+            "prev": 0,
+            "curr": 1044,
+            "delta": 1044
+          },
+          {
+            "name": "クレイヴ・サーガ",
+            "prev": 0,
+            "curr": 1452,
+            "delta": 1452
+          },
+          {
+            "name": "トレクル",
+            "prev": 0,
+            "curr": 25407,
+            "delta": 25407
+          },
+          {
+            "name": "パズドラ",
+            "prev": 0,
+            "curr": 426,
+            "delta": 426
+          },
+          {
+            "name": "遊戯王デュエルリンクス",
+            "prev": 0,
+            "curr": 536,
+            "delta": 536
+          }
+        ]
       }
     ]
   },

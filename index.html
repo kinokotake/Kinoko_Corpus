@@ -273,6 +273,13 @@
         .cl-divider { border: none; border-top: 1px dashed #eee; margin: 8px 0; }
         .cl-data-label { font-size: 11px; font-weight: 700; color: #aaa; margin-bottom: 4px; }
         .cl-empty { padding: 24px; text-align: center; color: #bbb; font-size: 13px; }
+        .cl-games { margin: 1px 0 4px 10px; padding-left: 8px; border-left: 2px solid #f0e6ec; }
+        .cl-games .cl-row { font-size: 12px; padding: 1px 0; }
+        .cl-games .cl-game { font-weight: 500; color: #555; }
+        .cl-more { display: block; width: calc(100% - 28px); margin: 4px 14px 12px; padding: 6px 0; background: #fff; border: 1px dashed #e0c3d2; border-radius: 6px; color: #b8296e; font-size: 12px; font-weight: 600; cursor: pointer; }
+        .cl-more:hover { background: #fdf3f8; }
+        .cl-older { display: none; border-top: 1px solid #f0f0f0; }
+        .cl-older.open { display: block; }
     </style>
 </head>
 <body>
@@ -3631,7 +3638,16 @@
             const latest   = entries[0] ? entries[0].date : '';
             if (latest && latest > lastSeen) dot.classList.add('show');
 
-            body.innerHTML = entries.slice(0, 8).map(function (e) {
+            function deltaRow(name, c) {
+                var up = c.delta > 0;
+                return '<div class="cl-row">' +
+                    '<span class="cl-game">' + escapeHtml(name) + '</span>' +
+                    '<span class="' + (up ? 'cl-delta-up' : 'cl-delta-dn') + '">' +
+                    (up ? '▲' : '▼') + ' ' + Math.abs(c.delta).toLocaleString() + ' 条</span>' +
+                    '<span class="cl-sub">共 ' + Number(c.curr).toLocaleString() + '</span></div>';
+            }
+
+            function entryHtml(e) {
                 var html = '<div class="cl-entry"><div class="cl-date">' + e.date + '</div>';
 
                 /* 功能更新 */
@@ -3647,18 +3663,32 @@
                     if (e.title || e.items) html += '<div class="cl-divider"></div>';
                     html += '<div class="cl-data-label">🗂 数据更新</div>';
                     e.changes.filter(function (c) { return c.delta !== 0; }).forEach(function (c) {
-                        var up = c.delta > 0;
-                        html += '<div class="cl-row">' +
-                            '<span class="cl-game">' + escapeHtml(clName(c.source)) + '</span>' +
-                            '<span class="' + (up ? 'cl-delta-up' : 'cl-delta-dn') + '">' +
-                            (up ? '▲' : '▼') + ' ' + Math.abs(c.delta) + ' 条</span>' +
-                            '<span class="cl-sub">共 ' + c.curr + '</span></div>';
+                        html += deltaRow(clName(c.source), c);
+                        /* 手动抓取等混合文件：变动的游戏逐个列出（变动大的在前） */
+                        var games = (c.games || []).filter(function (g) { return g.delta !== 0; })
+                            .sort(function (a, b) { return Math.abs(b.delta) - Math.abs(a.delta); });
+                        if (games.length) {
+                            html += '<div class="cl-games">' + games.map(function (g) { return deltaRow(g.name, g); }).join('') + '</div>';
+                        }
                     });
                     if (e.total) html += '<div class="cl-total">数据库总计 ' + Number(e.total).toLocaleString() + ' 条</div>';
                 }
 
                 return html + '</div>';
-            }).join('');
+            }
+
+            /* 默认只显示最新一天，更早的日志点按钮展开 */
+            var older = entries.slice(1, 12);
+            body.innerHTML = entryHtml(entries[0]) + (older.length
+                ? '<button type="button" class="cl-more" id="clMore">展开更早的日志（' + older.length + '）</button>' +
+                  '<div class="cl-older" id="clOlder">' + older.map(entryHtml).join('') + '</div>'
+                : '');
+            var moreBtn = document.getElementById('clMore');
+            if (moreBtn) moreBtn.addEventListener('click', function (ev) {
+                ev.stopPropagation();
+                var open = document.getElementById('clOlder').classList.toggle('open');
+                moreBtn.textContent = open ? '收起更早的日志' : '展开更早的日志（' + older.length + '）';
+            });
 
             if (!body.innerHTML.trim()) body.innerHTML = '<div class="cl-empty">暂无更新记录</div>';
 
