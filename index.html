@@ -1321,7 +1321,7 @@
         if (!h1) return '';
         let raw = scrapeCleanText(h1.textContent);
         raw = raw.replace(/【[^】]*】\s*/g, '');
-        raw = raw.replace(/の(?:性能)?評価.*|の強化.*|のセリフ.*|の(?:台詞|ボイス).*|とは.*$|｜.*/, '').trim();
+        raw = raw.replace(/の(?:おすすめ残滓と)?(?:性能)?評価.*|の強化.*|のセリフ.*|の(?:台詞|ボイス).*|とは.*$|｜.*/, '').trim();
         return raw;
     }
 
@@ -1639,7 +1639,71 @@
             flush();
         });
 
-        return Array.from(byEffect, ([effect, name]) => `【${namePrefix}】【${name}】 効果：\n${effect}`);
+        const items = Array.from(byEffect, ([effect, name]) => `【${namePrefix}】【${name}】 効果：\n${effect}`);
+        if (items.length >= 2) return items;
+        const tdItems = parseGamewithTdHeaderSkills(root, namePrefix);
+        return tdItems.length ? tdItems : items;
+    }
+
+    /* ── 見出しセルが <th> でなく <td class="th"> の記事（ファンパレ等）──────
+       「〇〇のスキルと必殺技」「効果とステータス」の H2 内だけを対象にする。
+         ・H3=技名、表=「コスト/アイコン｜効果」→「スキル1｜本文」
+         ・H3=オートスキル 等、行=「td.th=名前｜td=本文」
+         ・残滓：H3=【廻想】名前、「Lv1効果」行の下に本文
+       本文は Lv.1 / レベルアップ情報 / Lv.10 に hr で区切られているので最大Lvだけ残す。 */
+    function gwMaxLevelText(cell) {
+        const clone = cell.cloneNode(true);
+        clone.querySelectorAll('hr').forEach(n => n.replaceWith('\n@@HR@@\n'));
+        const segs = gwCellText(clone).split('@@HR@@').map(t => t.trim()).filter(Boolean);
+        const LV_RE = /^【Lv\.?\s*(\d+)】\n?/i;
+        if (!segs.some(t => LV_RE.test(t) || /^【レベルアップ情報】/.test(t))) return segs.join('\n');
+        const cands = segs.filter(t => !/^【レベルアップ情報】/.test(t)).map(t => ({
+            lv: +((t.match(LV_RE) || [])[1] || 0),
+            // Lv 表記が欠けている/誤っている記事があるため、倍率の合計でも比較する
+            sum: (t.match(/\d[\d,.]*(?=[%％])/g) || []).reduce((a, n) => a + parseFloat(n.replace(/,/g, '')), 0),
+            text: t.replace(LV_RE, ''),
+        }));
+        cands.sort((a, b) => (b.lv > 1 || a.lv > 1) ? b.lv - a.lv : b.sum - a.sum);
+        return cands.length ? cands[0].text : '';
+    }
+
+    function parseGamewithTdHeaderSkills(root, namePrefix) {
+        const found = new Map(); // 技能名 → 本文（同名は後の行＝高Lv側を優先）
+        const add = (name, text) => {
+            if ((text.match(/[぀-ヿ一-鿿]/g) || []).length >= 6) found.set(name, text);
+        };
+        const isHead = c => c.classList.contains('th') || c.tagName === 'TH';
+        let inSection = false, h3 = '', title = '';
+        root.querySelectorAll('h2, h3, h4, table').forEach(el => {
+            const tag = el.tagName;
+            if (tag === 'H2') {
+                inSection = /スキルと必殺技|効果とステータス/.test(el.textContent);
+                h3 = title = '';
+                return;
+            }
+            if (!inSection) return;
+            if (tag === 'H3' || tag === 'H4') {
+                title = scrapeCleanText(el.textContent);
+                if (tag === 'H3') h3 = title;
+                return;
+            }
+            if (/優先度|パラメータ|ステータス/.test(h3) || (el.parentElement && el.parentElement.closest('table'))) return;
+            const memory = title.match(/^【(廻想|オート)】/);
+            const skillName = title.replace(/[（(]必殺(技|スキル)?[）)]$/, '').replace(/^「([^「」]*)」$/, '$1');
+            el.querySelectorAll('tr').forEach(tr => {
+                const cells = Array.from(tr.children);
+                if (cells.length === 1 && memory && !isHead(cells[0])) {
+                    add(memory[1] === '廻想' ? '廻想スキル' : 'オートスキル', gwMaxLevelText(cells[0]));
+                } else if (cells.length === 2 && !isHead(cells[1])) {
+                    const label = gwCellText(cells[0]).split('\n')[0] || '';
+                    const text = gwMaxLevelText(cells[1]);
+                    if (!isHead(cells[0])) add(`${label === '必殺' ? '必殺技' : label}：${skillName}`, text);
+                    else if (/^(初期|最大)/.test(label)) add(title.replace(/効果$/, ''), text);
+                    else add(`${title}：${label}`, text);
+                }
+            });
+        });
+        return Array.from(found, ([name, text]) => `【${namePrefix}】【${name}】 効果：\n${text}`);
     }
 
     /* ── gamewith.jp パズドラ キャラページ ───────────────────────────
@@ -1770,6 +1834,19 @@
             if (stop) return;
             const img = el.querySelector('img[alt$="のアイコン"]');
             if (img) push(el.getAttribute('href'), img.getAttribute('alt').replace(/のアイコン$/, ''));
+        });
+        if (list.length >= 3) return list;
+        // トップページやカード一覧は従来の処理（キャラデータJS・カード解析）に任せる
+        const h1 = scrapeCleanText(doc.querySelector('h1')?.textContent || '');
+        if (/カード/.test(h1) || !/キャラ.*一覧|ランキング|最強|ティア/.test(h1)) return null;
+        // alt が「のアイコン」で終わらず、キャラ名そのもののゲーム（ファンパレ等）：
+        // 表の中の article_tools アイコンを辿る。i_za*（残滓＝装備カード）はキャラではないので除く
+        root.querySelectorAll('table a[href]').forEach(a => {
+            const img = Array.from(a.querySelectorAll('img[alt]')).find(i =>
+                /\/article_tools\//.test(i.getAttribute('data-original') || i.getAttribute('src') || ''));
+            if (!img || !img.getAttribute('alt')) return;
+            if (/\/i_za\d/.test(img.getAttribute('data-original') || img.getAttribute('src'))) return;
+            push(a.getAttribute('href'), img.getAttribute('alt'));
         });
         return list.length >= 3 ? list : null;
     }
@@ -2947,7 +3024,7 @@
                 const cardName = extractPageName(doc);
                 const cardItems = parseGamewithShadowverseCard(doc, cardName);
                 if (!cardItems.length) {
-                    statusEl.textContent = '⚠️ 未能从该页面识别进化前/进化后技能文本。请确认粘贴的是单张卡牌的详情页URL。';
+                    statusEl.textContent = '⚠️ 未能从该页面识别技能文本，也没有找到可跟进的角色链接。请粘贴角色一览/排行页，或单个角色（卡牌）详情页的URL。';
                     return;
                 }
                 scrapeResults = cardItems.map(text => ({ source: `${host}（网页抓取）`, text, type: 'skill_desc', meta: '' }));
