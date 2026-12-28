@@ -1,5 +1,25 @@
 [
   {
+    "date": "2026-12-28",
+    "total": 254502,
+    "changes": [
+      {
+        "source": "⚔️技能/web_scraped_skills.jsonl",
+        "prev": 30599,
+        "curr": 31382,
+        "delta": 783,
+        "games": [
+          {
+            "name": "ファンパレ",
+            "prev": 0,
+            "curr": 783,
+            "delta": 783
+          }
+        ]
+      }
+    ]
+  },
+  {
     "date": "2026-12-04",
     "total": 253719,
     "changes": [
