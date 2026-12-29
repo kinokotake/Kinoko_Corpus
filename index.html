@@ -2197,6 +2197,20 @@
 
     /* wikiru.jp: サブスキル一覧ページからサブページリンクを検出 */
     /* wikiwiki.jp: スキル一覧セクションのサブリンクを検出 */
+    /* wikiwiki の五十音見出し（あ・い・C・その他…）：
+       「【状態名】説明 《効果名》説明 …」が並ぶ用語集なら1件ずつに分割し、
+       名前だけが並ぶ索引なら捨てる。目次・メニュー類の見出しも捨てる。 */
+    const WW_MENU_LABEL_RE = /^(索引|目次|.*(攻略|クエスト|キャラ|イベント|基本|その他)情報|新スキル追加|.*に属する状態変化.*|いずれにも該当しないスキル)$/;
+    function cleanWikiwikiBlock(text, gameName) {
+        const m = text.match(/^【(?:[^】]*：)?([^】：]*)】 効果：([\s\S]*)$/);
+        if (!m) return [text];
+        if (WW_MENU_LABEL_RE.test(m[1])) return [];
+        if (!/^([ぁ-んァ-ヶA-Za-zＡ-Ｚ]|その他|英数字|特殊)$/.test(m[1])) return [text];
+        return m[2].split(/(?:^|\s)(?=[【《][^】》\s]+[】》])/).map(x => x.match(/^[【《]([^】》]+)[】》]\s*([\s\S]+)$/))
+            .filter(x => x && x[2].trim().length >= 5)
+            .map(x => `【${gameName}：${x[1]}】 効果：${x[2].trim()}`);
+    }
+
     function detectWikiwikiSubLinks(doc, url) {
         try {
             const baseUrl = new URL(url);
@@ -3288,12 +3302,13 @@
                 // Part 1: メインページ（技能説明テキストのみ、範囲図セクションは除外）
                 // ■グリッドは視覚情報であり文字コーパスに不向き → 丸ごとスキップ
                 const WW_NAV_RE = /イベント|ガチャ|掲示板|コメント|wiki編集|最近|その他情報|スキル一覧|範囲指定|範囲一覧|移動力/i;
-                const wwDivItems = parseDivHeaderBlocks(doc, wwGame).filter(t => {
-                    if (WW_NAV_RE.test(t)) return false;               // ナビ・範囲図見出し除外
-                    if (/：[あ-んア-ン]{1}】/.test(t)) return false;    // 1文字索引（あ行）除外
+                const wwDivItems = parseDivHeaderBlocks(doc, wwGame).flatMap(t => {
+                    const parts = cleanWikiwikiBlock(t, wwGame);
+                    if (parts.length !== 1 || parts[0] !== t) return parts;    // 用語集は分割済み、索引・メニューは空
+                    if (WW_NAV_RE.test(t)) return [];               // ナビ・範囲図見出し除外
                     const ei = t.indexOf('効果：');
-                    if (ei >= 0 && t.length - ei > 300) return false;  // 超長索引テキスト除外
-                    return true;
+                    if (ei >= 0 && t.length - ei > 300) return [];  // 超長索引テキスト除外
+                    return [t];
                 });
                 const wwP1 = [...parseTablesGeneric(doc, wwGame, false), ...wwDivItems];
 
@@ -3307,7 +3322,7 @@
                             wwSubs.slice(i, i + 4).map(async ({ url: su }) => {
                                 const sh = await fetchHtmlViaProxy(su);
                                 const sd = new DOMParser().parseFromString(sh, 'text/html');
-                                return [...parseTablesGeneric(sd, wwGame, false), ...parseDivHeaderBlocks(sd, wwGame)];
+                                return [...parseTablesGeneric(sd, wwGame, false), ...parseDivHeaderBlocks(sd, wwGame).flatMap(t => cleanWikiwikiBlock(t, wwGame))];
                             })
                         );
                         batchResults.forEach(r => { if (r.status === 'fulfilled') wwP2.push(...r.value); });
