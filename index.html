@@ -1319,6 +1319,7 @@
 
     async function ghGetFile(path, token) {
         const res = await fetch(ghContentsUrl(path), {
+            cache: 'no-store',
             headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json' },
         });
         if (res.status === 404) return { sha: null, content: '' };
@@ -1331,9 +1332,13 @@
         if (data.content) {
             // GitHub API returns base64 content inline (only for files ≤1MB)
             content = b64DecodeUtf8(data.content.replace(/\n/g, ''));
-        } else if (data.download_url) {
-            // File >1MB: inline content is empty, must fetch via download_url
-            const dlRes = await fetch(data.download_url);
+        } else if (data.sha && data.size) {
+            // 1MB超のファイルは本文が空で返る。download_url（raw）は約5分キャッシュされ、連続保存時に
+            // 古い内容を読んで直前の保存分を消してしまうため、sha 指定の blob API で必ず同じ版を読む
+            const dlRes = await fetch(`https://api.github.com/repos/${GH_OWNER}/${GH_REPO}/git/blobs/${data.sha}`, {
+                cache: 'no-store',
+                headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github.raw+json' },
+            });
             if (!dlRes.ok) throw new Error(`下载大文件失败（${dlRes.status}）`);
             content = await dlRes.text();
         }
