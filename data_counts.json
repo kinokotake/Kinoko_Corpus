@@ -11,7 +11,7 @@
   "⚔️技能/pk_alterna_skills.jsonl": 1106,
   "⚔️技能/shadowverse_skills.jsonl": 5916,
   "⚔️技能/fgo_skills.jsonl": 1393,
-  "⚔️技能/web_scraped_skills.jsonl": 31785,
+  "⚔️技能/web_scraped_skills.jsonl": 31795,
   "⚔️技能/jojo_ss_skills.jsonl": 1067,
   "⚔️技能/one_piece_br_skills.jsonl": 777,
   "⚔️技能/granblue_skills.jsonl": 679,
@@ -1832,7 +1832,7 @@
   "📖轻小说游戏语料/📖轻小说游戏语料/betty.jsonl": 256,
   "_games": {
     "⚔️技能/web_scraped_skills.jsonl": {
-      "東京放課後サモナーズ": 131,
+      "東京放課後サモナーズ": 141,
       "エンチャンターの詳細": 2,
       "アルカナタクティクス": 289,
       "モンスター娘TD": 226,

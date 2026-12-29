@@ -1,19 +1,25 @@
 [
   {
     "date": "2026-12-29",
-    "total": 254905,
+    "total": 254915,
     "changes": [
       {
         "source": "⚔️技能/web_scraped_skills.jsonl",
         "prev": 31382,
-        "curr": 31785,
-        "delta": 403,
+        "curr": 31795,
+        "delta": 413,
         "games": [
           {
             "name": "Gジェネエターナル",
             "prev": 0,
             "curr": 403,
             "delta": 403
+          },
+          {
+            "name": "東京放課後サモナーズ",
+            "prev": 131,
+            "curr": 141,
+            "delta": 10
           }
         ]
       }
