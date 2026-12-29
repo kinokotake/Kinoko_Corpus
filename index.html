@@ -988,6 +988,7 @@
         'jojo':    { cat: 'action', jp: 'ジョジョSS', yomi: 'じょじょ', zh: 'JOJO的奇妙冒险 星尘射手', alias: 'スターダストシューターズ' },
         'dyn:パズドラ': { cat: 'action', jp: 'パズドラ', yomi: 'ぱずるあんどどらごんず', zh: '智龙迷城', alias: 'パズル&ドラゴンズ 龙族拼图 龍族拼圖 PAD' },
         'dyn:ホロドリ': { cat: 'action', jp: 'ホロドリ', yomi: 'ほろらいぶどりーむす', zh: '', alias: 'ホロライブドリームス hololive Dreams 音游' },
+        'dyn:モンスト': { cat: 'action', jp: 'モンスト', yomi: 'もんすたーすとらいく', zh: '怪物弹珠', alias: 'モンスターストライク 怪物彈珠 Monster Strike' },
         'opbr':    { cat: 'action', jp: 'ワンピースBR', yomi: 'わんぴーす', zh: '航海王 赏金猎人', alias: 'バウンティラッシュ 海贼王 OPBR' },
 
         'sv':      { cat: 'card', jp: 'シャドウバース', yomi: 'しゃどうばーす', zh: '影之诗', alias: 'シャドバ 暗影诗章 Shadowverse' },
@@ -1414,7 +1415,7 @@
         if (!h1) return '';
         let raw = scrapeCleanText(h1.textContent);
         raw = raw.replace(/【[^】]*】\s*/g, '');
-        raw = raw.replace(/の(?:おすすめ残滓と)?(?:性能)?評価.*|のスキルと性能.*|の強化.*|のセリフ.*|の(?:台詞|ボイス).*|とは.*$|｜.*/, '').trim();
+        raw = raw.replace(/の(?:おすすめ残滓と)?(?:性能)?評価.*|のスキルと性能.*|の(?:おすすめ)?(?:編成|装備|ディスク|技カード|使い方|遺物|入手方法|テンプレ).*|の強化.*|のセリフ.*|の(?:台詞|ボイス).*|とは.*$|｜.*/, '').trim();
         return raw;
     }
 
@@ -1449,7 +1450,7 @@
         const items = [];
         const seen = new Set();
         const add = (label, effect) => {
-            if (!label || G8_SKIP_LABEL_RE.test(label) || label.length > 40) return;
+            if (!label || G8_SKIP_LABEL_RE.test(label) || label.length > 40 || /[+＋][\d.]+[%％]?$/.test(label) || /^【?おすすめ度/.test(effect)) return;
             if (!effect || (effect.match(/[぀-ヿ一-鿿]/g) || []).length < 6 || seen.has(effect)) return;
             seen.add(effect);
             items.push(`【${namePrefix}】【${label}】 効果：\n${effect}`);
@@ -1578,7 +1579,7 @@
                 if (!list) continue;
                 for (const c of [list[0], list[Math.floor(list.length / 2)]]) {
                     const d = new DOMParser().parseFromString(await fetchHtmlViaProxy(c.url), 'text/html');
-                    if (parseGame8CharaPage(d, extractPageName(d), extractGame8GameName(d)).length >= 2) return list;
+                    if (parseSkillPageByHost(d, c.url).length >= 2) return list;
                 }
             } catch (_) {}
         }
@@ -1825,6 +1826,8 @@
         const items = Array.from(byEffect, ([effect, name]) => `【${namePrefix}】【${name}】 効果：\n${effect}`);
         // Gジェネ：性能欄以外（おすすめパイロット等）に他キャラの技が載るので、H3 の技欄だけを見る
         if (root.querySelector('.ggene_img_table')) return parseGamewithH3Skills(root, namePrefix);
+        const monst = parseGamewithMonst(root, namePrefix);
+        if (monst.length) return monst;
         if (items.length >= 2) return items;
         const tdItems = parseGamewithTdHeaderSkills(root, namePrefix);
         return tdItems.length ? tdItems : items;
@@ -1867,6 +1870,34 @@
             });
         });
         return items;
+    }
+
+    /* ── モンスト：H2「【★6】〇〇（獣神化）」ごとに H3=詳細／SS／友情 の表が並ぶ ──
+       SS はキャラ固有。友情・ショット／アシストスキルは多数のキャラが同じ文を共有するので「共通」で登録する。 */
+    function parseGamewithMonst(root, namePrefix) {
+        const items = new Set();
+        namePrefix = namePrefix.replace(/[（(][^（）()]*(神化|進化)[^（）()]*[）)]$/, ''); // 妲己（真獣神化）→ 妲己
+        const shared = namePrefix.includes('：') ? namePrefix.replace(/：.*$/, `：${SHARED_CHAR}`) : namePrefix;
+        const add = (prefix, label, text) => {
+            if (label && text && (text.match(/[぀-ヿ一-鿿]/g) || []).length >= 6) items.add(`【${prefix}】【${label}】 効果：\n${text}`);
+        };
+        let form = null, h3 = '', h4 = '';
+        root.querySelectorAll('h2, h3, h4, table').forEach(el => {
+            const text = scrapeCleanText(el.tagName === 'TABLE' ? '' : gwLinkText(el));
+            if (el.tagName === 'H2') { form = /^【★\d+】/.test(text) ? (text.match(/（([^（）]*)）$/) || ['', ''])[1] : null; h3 = h4 = ''; return; }
+            if (el.tagName === 'H3') { h3 = text; h4 = ''; return; }
+            if (el.tagName === 'H4') { h4 = text; return; }
+            if (form === null || !/^(詳細|SS|友情)/.test(h3)) return;
+            const rows = {};
+            el.querySelectorAll('tr').forEach(tr => {
+                const [th, td] = tr.children;
+                if (th && td && th.tagName === 'TH' && td.tagName === 'TD') rows[scrapeCleanText(th.textContent)] = gwCellText(td);
+            });
+            if (/^SS/.test(h3)) add(namePrefix, rows['SS名'] && `SS：${rows['SS名'].replace(/\n/g, ' ')}${form ? `（${form}）` : ''}`, rows['効果']);
+            else if (/^友情/.test(h3)) add(shared, h4 && `友情：${h4.replace(/[（(](メイン|サブ)[）)]$/, '')}`, rows['説明']);
+            else ['ショットスキル', 'アシストスキル'].forEach(k => add(shared, k, rows[k]));
+        });
+        return [...items];
     }
 
     /* ── 見出しセルが <th> でなく <td class="th"> の記事（ファンパレ等）──────
@@ -2191,6 +2222,202 @@
         const clone = el.cloneNode(true);
         clone.querySelectorAll('noscript, script, style').forEach(n => n.remove());
         return scrapeCleanText(clone.textContent);
+    }
+
+    /* ── 汎用：トップ等から「キャラ」「ランキング」系のページを順に下りてキャラページを探す ──
+       サイトによって階層が違うので最大2階層まで辿り、並んでいるページを数件試し読みして
+       技能文本が取れた一覧だけを採用する（ランキングは属性別等に分かれるので全部まとめる）。 */
+    const HUB_RE = /ランキング|最強|キャラ|図鑑|モンスター|ユニット|英雄|ヒーロー|メンバー|サーヴァント|カード/;
+    const HUB_LINK_RE = /一覧|ランキング|最強|図鑑|Tier|ティア/i;
+    const HUB_SKIP_RE = /クエスト|ダンジョン|イベント|ガチャ|リセマラ|武器|装備|アイテム|素材|声優|誕生日|予想|編成|パーティ|サポカ|掲示板|人気|記事|スキル.*一覧|効果|コラボ一覧|シナリオ|ストーリー|マップ|ボス|敵|動画|画像|壁紙|記憶|育成|やり方|方法/;
+    const MEMBER_SKIP_RE = /【|ランク$|テンプレ|一覧|ランキング|最強|まとめ|ガチャ|リセマラ|攻略|方法|やり方|おすすめ|イベント|クエスト|掲示板|図鑑|予想|コード|シミュ|募集|日程|▶|もっと見る|こちら|TOP|トップ/;
+
+    /* 専用パーサで取れないキャラページ用：見出しが「スキル／アビリティ／性能」等の節にある表だけを読む。
+         ・同じ行に th=ラベル / td=本文
+         ・th だけの行の次の行に td だけの本文
+       ラベルが MAX・Lv 等の汎用語なら見出し（スキル-再溶錬 等）を技能名にする。 */
+    const SEC_SKILL_RE = /スキル|アビリティ|必殺|奥義|宝具|特性|凸効果|性能|天賦|パッシブ|通常攻撃/;
+    const SEC_SKIP_RE = /簡易解説|おすすめ|優先|育成|素材|関連|編成|相性|基本情報|ランキング|装備一覧|人気記事/;
+    const SEC_GENERIC_LABEL_RE = /^(MAX|Lv\.?\s*\d*|効果|効果詳細.*|説明|詳細|内容|性能|スキル効果|最大)$/i;
+    const SEC_SKIP_LABEL_RE = /まとめ|対象モンスター|潜在|^(レア|属性|スタイル|入手|声優|CV|HP|攻撃力?|防御力?|ステータス|評価|点数|タイプ|コスト|実装日|所属|武器|役割|ロール|陣営|誕生日|身長|体重|出身|プロフィール|備考|解説|使い道|強い点|弱い点|特徴)/;
+    function parseSkillSections(doc, name, game) {
+        const root = doc.querySelector('#article-body, .archive-style-wrapper, article, main') || doc.body;
+        if (!root) return [];
+        const prefix = game && name ? `${game}：${name}` : (name || game || '');
+        const items = [];
+        const seen = new Set();
+        let h2 = '', h3 = '', h4 = '';
+        const add = (label, effect) => {
+            label = scrapeCleanText(label.replace(/\n/g, ' ').replace(/【[^】]*】/g, ''));
+            if (!label || label.length > 40 || SEC_SKIP_LABEL_RE.test(label) || /[。！？%％]/.test(label) || /^【?おすすめ度/.test(effect)) return;
+            if ((effect.match(/[぀-ヿ一-鿿]/g) || []).length < 8 || seen.has(effect)) return;
+            const head = h4 || h3;
+            if (SEC_GENERIC_LABEL_RE.test(label)) label = head || label;
+            else if (/^強化\s*効果$/.test(label) && head) label = `${head}（強化効果）`;
+            seen.add(effect);
+            items.push(`【${prefix}】【${label}】 効果：\n${effect}`);
+        };
+        root.querySelectorAll('h2, h3, h4, table').forEach(el => {
+            if (el.tagName !== 'TABLE') {
+                const t = gwLinkText(el);
+                if (el.tagName === 'H2') { h2 = t; h3 = h4 = ''; } else if (el.tagName === 'H3') { h3 = t; h4 = ''; } else h4 = t;
+                return;
+            }
+            if (!SEC_SKILL_RE.test(`${h2} ${h3} ${h4}`) || SEC_SKIP_RE.test(h4 || h3 || h2) || /素材|関連|編成|記事/.test(h2)) return;
+            if ((el.parentElement && el.parentElement.closest('table')) || el.querySelectorAll('a').length >= 8) return;
+            let pending = '';
+            el.querySelectorAll('tr').forEach(tr => {
+                if (tr.closest('table') !== el) return;
+                const cells = Array.from(tr.children);
+                const isTh = c => c.tagName === 'TH';
+                if (cells.length === 2 && isTh(cells[0]) && !isTh(cells[1])) add(gwCellText(cells[0]), gwCellText(cells[1]));
+                else if (cells.length === 1 && !isTh(cells[0]) && pending) add(pending, gwCellText(cells[0]));
+                pending = cells.length === 1 && isTh(cells[0]) ? gwCellText(cells[0]) : '';
+            });
+        });
+        return items;
+    }
+
+    function parseSkillPageByHost(doc, url) {
+        const own = parseSkillPageDedicated(doc, url);
+        const h1 = scrapeCleanText(doc.querySelector('h1')?.textContent || '');
+        if (own.length || /一覧|ランキング|最強|まとめ|Wiki/i.test(h1)) return own;
+        return parseSkillSections(doc, extractPageName(doc), extractGame8GameName(doc) || '');
+    }
+
+    function parseSkillPageDedicated(doc, url) {
+        const host = new URL(url).hostname;
+        const name = extractPageName(doc);
+        const game = extractGame8GameName(doc) || '';
+        if (host.includes('game8.jp')) return parseGame8CharaPage(doc, name, game);
+        if (isGamewithPadPage(url)) return parseGamewithPadCharaPage(doc, name, game);
+        if (host.includes('gamewith.jp')) return parseGamewithCharaPage(doc, name, game);
+        if (host.includes('altema.jp')) return parseAltemaCharaPage(doc, name, game);
+        if (host.includes('appmedia.jp')) return parseAppmediaSkillPage(doc, /スキル/.test(doc.querySelector('h1')?.textContent || '') ? extractAppmediaCharaName(doc) : name, game);
+        if (host.includes('gamerch.com')) return parseGamerchCharaPage(doc, name.replace(/の詳細$|の(?:性能|スキル|評価)$/, '').trim(), game);
+        return parseTablesGeneric(doc, game && name ? `${game}：${name}` : name, true);
+    }
+
+    /* ページ内リンクを { url, name, section, icon } で集める。同じゲームの記事だけを対象にする */
+    function collectGameLinks(doc, baseUrl) {
+        const base = new URL(baseUrl);
+        const gw = base.hostname.endsWith('gamewith.jp');
+        const seg = base.pathname.split('/').filter(Boolean)[0] || '';
+        const root = doc.querySelector('#article-body, .archive-style-wrapper, article, main') || doc.body;
+        // 目次のラベル（▼最新キャラ 等）を、指している見出しの名前に足す
+        const toc = new Map();
+        doc.querySelectorAll('a[href^="#"]').forEach(a => {
+            let id = a.getAttribute('href').slice(1);
+            try { id = decodeURIComponent(id); } catch (_) {}
+            if (id && !toc.has(id)) toc.set(id, scrapeCleanText(a.textContent));
+        });
+        const out = [];
+        let h2 = '', h3 = '', stop = false;
+        root.querySelectorAll('h2, h3, a[href], [d-link]').forEach(el => {
+            if (el.tagName === 'H2') { h2 = `${gwLinkText(el)} ${toc.get(el.id) || ''}`; h3 = ''; stop = /関連記事|関連リンク|他の攻略記事/.test(h2); return; }
+            if (el.tagName === 'H3') { h3 = gwLinkText(el); return; }
+            if (stop) return;
+            let u;
+            try { u = new URL(el.getAttribute('d-link') || el.getAttribute('href'), baseUrl); } catch (_) { return; }
+            if (!/^https?:$/.test(u.protocol)) return;
+            if (gw ? !isGamewithArticleUrl(u.href, baseUrl)
+                   : u.hostname !== base.hostname || (seg && u.pathname.split('/')[1] !== decodeURIComponent(seg) && u.pathname.split('/')[1] !== seg)) return;
+            const full = u.origin + u.pathname;
+            if (full === base.origin + base.pathname || u.pathname.replace(/index\.html$|\/$/g, '') === '/' + seg) return;
+            const img = el.querySelector('img[alt]');
+            const alt = img ? scrapeCleanText(img.getAttribute('alt')).replace(/(の)?(アイコン|画像)$/, '') : '';
+            const name = gwLinkText(el).replace(/^[▶▼・\s]+/, '') || el.getAttribute('d-name') || alt;
+            out.push({ url: full, name, alt, h2, h3, icon: !!img || el.hasAttribute('d-link'), cell: !!el.closest('td, th, li') });
+        });
+        // gamewith はゲームごとにサブドメインが違うことがあるので、最も多いホスト＝このゲームとみなす
+        if (gw && out.length) {
+            const n = {};
+            out.forEach(l => { const h = new URL(l.url).hostname; n[h] = (n[h] || 0) + 1; });
+            const main = Object.keys(n).sort((a, b) => n[b] - n[a])[0];
+            return out.filter(l => new URL(l.url).hostname === main);
+        }
+        return out;
+    }
+
+    async function exploreSkillPages(topDoc, topUrl, onStatus) {
+        const MAX_HUBS = 24, sleep = ms => new Promise(r => setTimeout(r, ms));
+        const visited = new Set([topUrl]);
+        const found = new Map(); // url → name
+        let opened = 0;
+        const load = async u => new DOMParser().parseFromString(await fetchHtmlViaProxy(u), 'text/html');
+        const isHub = (l, depth) => {
+            const t = `${l.name} ${l.alt}`;
+            if (HUB_SKIP_RE.test(t)) return false;
+            return (HUB_LINK_RE.test(t) && (HUB_RE.test(t) || HUB_RE.test(l.h2))) || (depth === 0 && /ランキング/.test(l.h2) && l.name.length <= 8);
+        };
+        const membersOf = links => {
+            const m = new Map();
+            links.forEach(l => {
+                const t = `${l.name} ${l.alt}`;
+                if (!(l.icon || l.cell) || isHub(l, 1) || MEMBER_SKIP_RE.test(t) || HUB_SKIP_RE.test(`${l.h2} ${l.h3}`) || l.name.length > 40) return;
+                if (!m.has(l.url)) m.set(l.url, l.name);
+            });
+            return [...m];
+        };
+        const tested = new Map();
+        const hasSkills = async u => {
+            if (!tested.has(u)) {
+                let ok = false;
+                try { ok = parseSkillPageByHost(await load(u), u).length >= 1; } catch (_) {}
+                tested.set(u, ok);
+                await sleep(300);
+            }
+            return tested.get(u);
+        };
+        // 先頭・中央・末尾寄りの3件のうち2件以上で技能が取れれば、その並びはキャラページとみなす
+        const accept = async members => {
+            if (members.length < 3) return false;
+            const known = members.filter(([u]) => tested.get(u));
+            if (known.length >= 2) return true;
+            let ok = 0, n = 0;
+            for (const i of new Set([0, Math.floor(members.length / 2), Math.floor(members.length * 0.8)])) {
+                if (await hasSkills(members[i][0])) ok++;
+                if (++n - ok >= 2) return false;
+                if (ok >= 2) return true;
+            }
+            return false;
+        };
+        const addAll = members => members.forEach(([u, n]) => { if (!found.has(u)) found.set(u, n); });
+
+        const top = collectGameLinks(topDoc, topUrl);
+        // 最新キャラ等、トップに直接並んでいるキャラ
+        const direct = membersOf(top.filter(l => /キャラ|モンスター|ユニット|カード/.test(l.h2)));
+        if (await accept(direct)) addAll(direct);
+
+        let level = top.filter(l => isHub(l, 0));
+        for (let depth = 0; depth < 2 && level.length && opened < MAX_HUBS; depth++) {
+            const next = [];
+            const before = found.size;
+            // 全キャラが載る一覧・図鑑を先に、次にランキング
+            const score = l => (/全.*一覧|キャラ.*一覧|図鑑/.test(`${l.name} ${l.alt}`) ? 2 : 0) + (/ランキング|最強/.test(`${l.name} ${l.alt} ${l.h2}`) ? 1 : 0);
+            level.sort((a, b) => score(b) - score(a));
+            let miss = 0;
+            for (const hub of level) {
+                if (visited.has(hub.url) || opened >= MAX_HUBS || miss >= 8) continue;
+                visited.add(hub.url);
+                opened++;
+                onStatus(`⏳ 正在沿目录查找角色页：${hub.name || hub.alt}（已找到 ${found.size} 个）...`);
+                try {
+                    const links = collectGameLinks(await load(hub.url), hub.url);
+                    const members = membersOf(links);
+                    if (await accept(members)) { addAll(members); miss = 0; } else miss++;
+                    next.push(...links.filter(l => isHub(l, 1)));
+                } catch (_) { miss++; }
+                await sleep(400);
+            }
+            if (found.size > before || found.size >= 30) break; // この階層で見つかったら、それより下は見ない
+            level = next;
+        }
+        return found.size >= 3 ? [...found].map(([url, name]) => ({ url, name })) : null;
+    }
+
+    function isGameTopUrl(url) {
+        try { return new URL(url).pathname.replace(/index\.html$/, '').split('/').filter(Boolean).length === 1; } catch (_) { return false; }
     }
 
     /* gamewith.jp シャドバカード詳細ページから進化前/進化後の効果テキストを抽出 */
@@ -2950,6 +3177,7 @@
         } else if (host.includes('game8.jp')) {
             raw = parseGame8SkillTable(doc, extractGame8GameName(doc));
         }
+        if (raw.length === 0 && !/一覧|ランキング|最強|まとめ/.test(pageName)) raw = parseSkillSections(doc, pageName, extractGame8GameName(doc) || '');
         if (raw.length === 0) raw = parseTablesGeneric(doc, pageName, false);
         if (raw.length === 0) raw = parseDivHeaderBlocks(doc, pageName);
 
@@ -3031,7 +3259,11 @@
                         // UR一覧 等のレアリティ別ページは全キャラではない
                         return list && { list, fromPage: true, full: !!all && !/(UR|SSR|SR|R|N|★\d|星\d)キャラ/.test(h1) };
                     };
-                    const found = isTop ? (await findIndex() || findOnPage()) : (findOnPage() || await findIndex());
+                    let found = isTop ? (await findIndex() || findOnPage()) : (findOnPage() || await findIndex());
+                    if (!found && isTop) {
+                        const list = await exploreSkillPages(doc, url, t => { statusEl.textContent = t; });
+                        if (list) found = { list, fromPage: true, full: false };
+                    }
                     if (found) { gwCharaList = found.list; gwFromPage = found.fromPage; gwFullList = !!found.full; }
                 }
             }
@@ -3042,13 +3274,15 @@
                 // トップの表はイベント・アイテム等なので、技能として解析しない
                 statusEl.textContent = '⏳ 正在从目录查找角色/卡牌一览...';
                 gwCharaList = await findGame8CharaIndex(doc, url);
+                gwFullList = !!gwCharaList;
+                if (!gwCharaList) gwCharaList = await exploreSkillPages(doc, url, t => { statusEl.textContent = t; });
                 if (!gwCharaList) {
                     statusEl.textContent = '⚠️ 在这个首页的目录里没找到带技能的角色/卡牌一览。请粘贴角色一览页，或单个角色（卡牌）详情页的URL。';
                     return;
                 }
-                gwFromPage = gwFullList = true;
+                gwFromPage = true;
             } else if (host.includes('game8.jp')) {
-                const g8Single = parseGame8CharaPage(doc, extractPageName(doc), extractGame8GameName(doc));
+                const g8Single = parseSkillPageByHost(doc, url);
                 if (g8Single.length >= 2) {
                     gwSingle = g8Single;
                 } else if (!parseGame8SkillTable(doc, '').length) {
@@ -3056,6 +3290,12 @@
                     const g8List = detectGame8CharaList(doc, url);
                     if (g8List) { gwCharaList = g8List; gwFromPage = true; }
                 }
+            }
+
+            // その他のサイト（kamigame / altema / gamerch / appmedia 等）のゲームトップ
+            if (!/gamewith\.jp|game8\.jp|wikiru\.jp|wikiwiki\.jp/.test(host) && isGameTopUrl(url) && !appmediaList && !altemaList) {
+                const list = await exploreSkillPages(doc, url, t => { statusEl.textContent = t; });
+                if (list) { gwCharaList = list; gwFromPage = true; }
             }
 
             if (gwSingle.length) {
@@ -3087,11 +3327,7 @@
                 const scrapeOne = async ({ url: charaUrl, name: initName }) => {
                     const charaHtml = await fetchHtmlViaProxy(charaUrl);
                     const charaDoc = new DOMParser().parseFromString(charaHtml, 'text/html');
-                    const charName = extractPageName(charaDoc) || initName || charaUrl;
-                    if (host.includes('game8.jp')) return parseGame8CharaPage(charaDoc, charName, extractGame8GameName(charaDoc));
-                    return isGamewithPadPage(charaUrl)
-                        ? parseGamewithPadCharaPage(charaDoc, charName, extractGame8GameName(charaDoc))
-                        : parseGamewithCharaPage(charaDoc, charName, extractGame8GameName(charaDoc));
+                    return parseSkillPageByHost(charaDoc, charaUrl);
                 };
                 let queue = targets;
                 for (let round = 0; round < 3 && queue.length; round++) {
@@ -3192,7 +3428,9 @@
                             const charaDoc = new DOMParser().parseFromString(charaHtml, 'text/html');
                             const charName = extractAppmediaCharaName(charaDoc) || initName || charaUrl;
                             const dedicated = parseAppmediaSkillPage(charaDoc, charName, gameName);
-                            return dedicated.length ? dedicated : parseTablesGeneric(charaDoc, `${gameName}：${charName}`, false);
+                            if (dedicated.length) return dedicated;
+                            const sections = parseSkillSections(charaDoc, extractPageName(charaDoc) || initName, gameName);
+                            return sections.length ? sections : parseTablesGeneric(charaDoc, `${gameName}：${charName}`, false);
                         })
                     );
                     batchResults.forEach(r => {
@@ -3513,9 +3751,10 @@
             const gamePrefix = gameM ? `【${gameM[1]}：` : '';
             const existingLines = content ? content.split('\n').filter(l => l.trim()) : [];
             let removedCount = 0;
-            const partial = scrapePartial;
             const charPrefixes = new Set(toSave.map(it => (it.text.match(/^【[^】]+】/) || [])[0])
                 .filter(x => x && !x.endsWith(`：${SHARED_CHAR}】`)));
+            // キャラ1人分だけの保存で、同じゲームの他キャラを消さない
+            const partial = scrapePartial || charPrefixes.size <= 1;
             const filteredLines = gamePrefix
                 ? existingLines.filter(l => {
                     try {
