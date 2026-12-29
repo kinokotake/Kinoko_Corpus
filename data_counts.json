@@ -11,7 +11,7 @@
   "⚔️技能/pk_alterna_skills.jsonl": 1106,
   "⚔️技能/shadowverse_skills.jsonl": 5916,
   "⚔️技能/fgo_skills.jsonl": 1393,
-  "⚔️技能/web_scraped_skills.jsonl": 31527,
+  "⚔️技能/web_scraped_skills.jsonl": 31785,
   "⚔️技能/jojo_ss_skills.jsonl": 1067,
   "⚔️技能/one_piece_br_skills.jsonl": 777,
   "⚔️技能/granblue_skills.jsonl": 679,
@@ -1843,7 +1843,7 @@
       "パズドラ": 426,
       "まどドラ": 1044,
       "ファンパレ": 783,
-      "Gジェネエターナル": 145
+      "Gジェネエターナル": 403
     }
   }
 }
