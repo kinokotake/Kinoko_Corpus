@@ -15,14 +15,27 @@
         .tab-btn:hover { transform: translateY(-2px); }
 
         /* ── 游戏分类筛选栏（技能库专属）── */
-        #gameFilter { display: none; justify-content: center; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+        #gameFilter { display: none; margin-bottom: 16px; }
+        .gf-top { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: center; margin-bottom: 12px; }
+        .gc-btn { padding: 6px 14px; font-size: 14px; font-weight: 600; border: 1.5px solid #cfd6e4; border-radius: 8px; background: #fff; color: #333; cursor: pointer; white-space: nowrap; }
+        .gc-btn:hover { border-color: #1a4fc4; }
+        .gc-btn.has-kw-match { border-color: #0d6efd; background: rgba(13,110,253,0.1); }
+        .gc-btn.active { background: #1a4fc4; border-color: #1a4fc4; color: #fff; }
+        #gameFind { padding: 7px 12px; font-size: 14px; border: 1.5px solid #cfd6e4; border-radius: 8px; outline: none; width: 200px; max-width: 100%; box-sizing: border-box; }
+        #gameFind:focus { border-color: #1a4fc4; }
+        .gf-group { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; border-top: 1px solid #e6eaf2; }
+        .gf-group-title { flex: 0 0 120px; font-size: 13px; font-weight: 600; color: #555; padding-top: 7px; }
+        .gf-group-list { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
+        .gf-zh { font-size: 12px; opacity: 0.8; margin-left: 2px; }
+        .gf-tip { font-size: 12px; color: #777; padding-top: 8px; border-top: 1px solid #e6eaf2; }
+        .gf-clear { border: none; background: none; color: #1a4fc4; font-size: 12px; text-decoration: underline; cursor: pointer; }
+        @media (max-width: 600px) { .gf-group { flex-direction: column; gap: 6px; } .gf-group-title { flex: none; padding-top: 0; } .gf-group-list { max-width: 100%; } .gf-btn { white-space: normal; text-align: left; max-width: 100%; } .gc-btn { padding: 6px 10px; font-size: 13px; } }
         .gf-btn { padding: 5px 18px; font-size: 14px; border: 1.5px solid #0d6efd; border-radius: 20px; background: transparent; color: #0d6efd; cursor: pointer; transition: all 0.2s; white-space: nowrap; }
         .gf-btn.has-kw-match { background: rgba(13,110,253,0.1); border-width: 2.5px; font-weight: 600; }
         .gf-btn.active { background: #1a4fc4; color: #fff; box-shadow: 0 2px 8px rgba(13,110,253,0.45); font-weight: 600; }
         .gf-btn.active .gf-count { opacity: 1; color: #c9d9ff; }
         .gf-btn.active.has-kw-match { background: #1a4fc4; color: #fff; }
         .gf-btn:hover { transform: translateY(-1px); }
-        .gf-btn-dynamic { border-style: dashed; }
         .gf-count { font-size: 12px; opacity: 0.75; }
 
         /* ── 多关键词筛选 ── */
@@ -367,18 +380,11 @@
 
     <!-- 游戏分类筛选（仅技能库显示） -->
     <div id="gameFilter">
-        <button class="gf-btn active" data-game="all">全部游戏 <span class="gf-count" id="cnt-all"></span></button>
-        <button class="gf-btn" data-game="feh">⚔️ FEH <span class="gf-count" id="cnt-feh"></span></button>
-        <button class="gf-btn" data-game="pka">👻 ファンキルオルタナ <span class="gf-count" id="cnt-pka"></span></button>
-        <button class="gf-btn" data-game="kr">🏯 キングダムラン <span class="gf-count" id="cnt-kr"></span></button>
-        <button class="gf-btn" data-game="gbf">🌊 グラブル <span class="gf-count" id="cnt-gbf"></span></button>
-        <button class="gf-btn" data-game="memo">🪦 メメントモリ <span class="gf-count" id="cnt-memo"></span></button>
-        <button class="gf-btn" data-game="opbr">☠️ ワンピースBR <span class="gf-count" id="cnt-opbr"></span></button>
-        <button class="gf-btn" data-game="fgo">⚡ FGO <span class="gf-count" id="cnt-fgo"></span></button>
-        <button class="gf-btn" data-game="pricone">💎 プリコネ <span class="gf-count" id="cnt-pricone"></span></button>
-        <button class="gf-btn" data-game="ae">🌟 アナザーエデン <span class="gf-count" id="cnt-ae"></span></button>
-        <button class="gf-btn" data-game="jojo">👊 ジョジョSS <span class="gf-count" id="cnt-jojo"></span></button>
-        <button class="gf-btn" data-game="sv">🃏 シャドウバース <span class="gf-count" id="cnt-sv"></span></button>
+        <div class="gf-top">
+            <span id="gameCats" style="display:contents"></span>
+            <input type="text" id="gameFind" placeholder="🔍 找游戏（日文／中文）" aria-label="按名称查找游戏">
+        </div>
+        <div id="gameGroups"></div>
     </div>
 
     <div class="search-container">
@@ -866,7 +872,8 @@
 
     let corpusData = [];
     let currentMode = 'dialogue';
-    let currentGame = 'all';
+    let currentCat = 'all';            // 游戏类型
+    const selectedGames = new Set();   // 已选游戏（可多选），为空时按类型筛选
     let filters = [];       // [{kw, mode:'include'|'exclude', cs:bool}]
     let caseSensitive = false;
 
@@ -921,8 +928,7 @@
         .then(data => {
             corpusData = data;
             buildFgoVoiceIndex();
-            updateCounts();
-            renderDynamicGameFilters();
+            refreshGameFilters();
             updateStatus();
         })
         .catch(() => {
@@ -945,66 +951,157 @@
         return 'other';
     }
 
-    /* 不属于10款固定游戏的技能，按 charName 动态分组（文本首段 【GameName：...】 中的 GameName） */
+    /* ── 游戏分类表 ──
+       key：固定游戏用 getGame() 的代号，手动抓取的用 'dyn:' + 文本开头【】里的游戏名。
+       yomi：五十音排序用的读音（英文缩写按正式标题的读音）。zh：常用中文译名，没有通行译名的留空。
+       alias：找游戏时额外能匹配的叫法。不在表里的新游戏自动归入「未分类」。 */
+    const GAME_CATS = [
+        ['turn',     '⚔️ 回合制 RPG'],
+        ['idle',     '🤖 放置・自动'],
+        ['strategy', '♟️ 战略・塔防'],
+        ['action',   '🧩 益智・动作'],
+        ['card',     '🃏 卡牌对战'],
+        ['none',     '📁 未分类'],
+    ];
+    const GAME_INFO = {
+        'ae':      { cat: 'turn', jp: 'アナザーエデン', yomi: 'あなざーえでん', zh: '另一个伊甸', alias: 'アナデン 超越时空的猫 穿越時空的貓' },
+        'dyn:クレイヴ・サーガ': { cat: 'turn', jp: 'クレイヴ・サーガ', yomi: 'くれいゔさーが', zh: '', alias: 'クレサガ Crave Saga' },
+        'gbf':     { cat: 'turn', jp: 'グラブル', yomi: 'ぐらんぶるーふぁんたじー', zh: '碧蓝幻想', alias: 'グランブルーファンタジー GBF' },
+        'dyn:トレクル': { cat: 'turn', jp: 'トレクル', yomi: 'とれじゃーくるーず', zh: '航海王 寻宝之旅', alias: 'トレジャークルーズ 海贼王 秘宝巡航 秘寶尋航 OPTC' },
+        'dyn:ファンパレ': { cat: 'turn', jp: 'ファンパレ', yomi: 'ふぁんとむぱれーど', zh: '咒术回战 幻影游行', alias: '呪術廻戦 ファントムパレード 咒術迴戰 幻影夜行' },
+        'fgo':     { cat: 'turn', jp: 'FGO', yomi: 'ふぇいとぐらんどおーだー', zh: '命运-冠位指定', alias: 'Fate/Grand Order フェイト' },
+        'dyn:まどドラ': { cat: 'turn', jp: 'まどドラ', yomi: 'まどどら', zh: '魔法少女小圆 Magia Exedra', alias: 'まどか☆マギカ' },
+
+        'dyn:うたわれるもの ロストフラグ': { cat: 'idle', jp: 'うたわれるもの ロストフラグ', yomi: 'うたわれるもの', zh: '传颂之物 Lost Flag', alias: 'ロスフラ 傳頌之物' },
+        'pka':     { cat: 'idle', jp: 'ファンキルオルタナ', yomi: 'ふぁんときる', zh: '杀戮魅影 Alternative Imitation', alias: 'ファントムオブキル 杀戮幻影 殺戮魅影' },
+        'pricone': { cat: 'idle', jp: 'プリコネ', yomi: 'ぷりんせすこねくと', zh: '公主连结 Re:Dive', alias: 'プリンセスコネクト 超異域公主連結 PCR' },
+        'dyn:宝石姫 Reincarnation': { cat: 'idle', jp: '宝石姫 Reincarnation', yomi: 'ほうせきひめ', zh: '宝石姬', alias: '寶石姬' },
+        'memo':    { cat: 'idle', jp: 'メメントモリ', yomi: 'めめんともり', zh: '', alias: 'メメモリ MementoMori' },
+
+        'dyn:アルカナタクティクス': { cat: 'strategy', jp: 'アルカナタクティクス', yomi: 'あるかなたくてぃくす', zh: '阿尔克纳：命运之轮', alias: 'アルタク Arcana Tactics 阿爾克納' },
+        'kr':      { cat: 'strategy', jp: 'キングダムラン', yomi: 'きんぐだむらん', zh: '王者天下 乱', alias: 'キングダム乱 キンラン' },
+        'dyn:東京放課後サモナーズ': { cat: 'strategy', jp: '東京放課後サモナーズ', yomi: 'とうきょうほうかごさもなーず', zh: '东京放课后召唤师', alias: '放サモ' },
+        'feh':     { cat: 'strategy', jp: 'FEH', yomi: 'ふぁいあーえむぶれむひーろーず', zh: '火焰纹章 英雄', alias: 'ファイアーエムブレムヒーローズ 聖火降魔錄' },
+        'dyn:モンスター娘TD': { cat: 'strategy', jp: 'モンスター娘TD', yomi: 'もんすたーむすめ', zh: '魔物娘TD', alias: 'モン娘TD' },
+
+        'jojo':    { cat: 'action', jp: 'ジョジョSS', yomi: 'じょじょ', zh: 'JOJO的奇妙冒险 星尘射手', alias: 'スターダストシューターズ' },
+        'dyn:パズドラ': { cat: 'action', jp: 'パズドラ', yomi: 'ぱずるあんどどらごんず', zh: '智龙迷城', alias: 'パズル&ドラゴンズ 龙族拼图 龍族拼圖 PAD' },
+        'opbr':    { cat: 'action', jp: 'ワンピースBR', yomi: 'わんぴーす', zh: '航海王 赏金猎人', alias: 'バウンティラッシュ 海贼王 OPBR' },
+
+        'sv':      { cat: 'card', jp: 'シャドウバース', yomi: 'しゃどうばーす', zh: '影之诗', alias: 'シャドバ 暗影诗章 Shadowverse' },
+        'dyn:遊戯王デュエルリンクス': { cat: 'card', jp: '遊戯王デュエルリンクス', yomi: 'ゆうぎおう', zh: '游戏王 决斗链接', alias: '決鬥連結 Duel Links' },
+    };
+
+    function gameInfo(key) {
+        const name = key.replace(/^dyn:/, '');
+        return GAME_INFO[key] || { cat: 'none', jp: name, yomi: name, zh: '', alias: '' };
+    }
+
+    /* 固定游戏用代号；其余技能按 charName 动态分组（文本首段 【GameName：...】 中的 GameName） */
+    const groupKeyCache = new WeakMap();
     function getGroupKey(item) {
-        const g = getGame(item.source);
-        if (g !== 'other') return g;
-        const p = parseSkill(item.text, item.source);
-        return p.charName ? 'dyn:' + p.charName : 'other';
+        let k = groupKeyCache.get(item);
+        if (k) return k;
+        k = getGame(item.source);
+        if (k === 'other') {
+            const p = parseSkill(item.text, item.source);
+            if (p.charName) k = 'dyn:' + p.charName;
+        }
+        groupKeyCache.set(item, k);
+        return k;
+    }
+
+    function hasGameFilter() { return selectedGames.size > 0 || currentCat !== 'all'; }
+
+    function matchesGameFilter(item) {
+        if (selectedGames.size) return selectedGames.has(getGroupKey(item));
+        return currentCat === 'all' || gameInfo(getGroupKey(item)).cat === currentCat;
     }
 
     function isSkillItem(item) {
         return item.type === 'skill_desc';
     }
 
-    /* ── 动态更新筛选按钮计数 ── */
-    function updateCounts() {
-        const skills = corpusData.filter(isSkillItem);
-        const keys = ['feh','pka','kr','gbf','memo','opbr','fgo','pricone','ae','jojo','sv'];
-        document.getElementById('cnt-all').textContent = `(${skills.length})`;
-        keys.forEach(k => {
-            const el = document.getElementById('cnt-' + k);
-            if (el) el.textContent = `(${skills.filter(d => getGame(d.source) === k).length})`;
-        });
-    }
+    /* ── 游戏筛选栏：类型按钮 + 按类型分组、五十音排序的游戏按钮 ── */
+    let gameCounts = {};
 
-    /* ── 为抓取数据自动生成动态游戏标签按钮 ── */
-    function renderDynamicGameFilters() {
-        const container = document.getElementById('gameFilter');
-        container.querySelectorAll('.gf-btn-dynamic').forEach(b => b.remove());
-
-        const counts = {};
+    function refreshGameFilters() {
+        gameCounts = {};
         corpusData.filter(isSkillItem).forEach(d => {
-            if (getGame(d.source) !== 'other') return;
-            const key = getGroupKey(d);
-            if (key === 'other') return;
-            counts[key] = (counts[key] || 0) + 1;
+            const k = getGroupKey(d);
+            gameCounts[k] = (gameCounts[k] || 0) + 1;
         });
-
-        Object.keys(counts).sort((a, b) => counts[b] - counts[a]).forEach(key => {
-            const name = key.slice(4); // 去掉 'dyn:' 前缀
-            const btn = document.createElement('button');
-            btn.className = 'gf-btn gf-btn-dynamic';
-            btn.dataset.game = key;
-            if (key === currentGame) btn.classList.add('active');
-            btn.innerHTML = `🧩 ${escapeHtml(name)} <span class="gf-count">(${counts[key]})</span>`;
-            btn.addEventListener('click', e => {
-                document.querySelectorAll('.gf-btn').forEach(b => b.classList.remove('active'));
-                e.currentTarget.classList.add('active');
-                currentGame = e.currentTarget.dataset.game;
-                updateStatus();
-                performSearch();
-            });
-            container.appendChild(btn);
-        });
+        renderGameFilters();
     }
+
+    // 平假名/片假名、全角/半角、大小写不区分
+    function normGameName(t) {
+        return t.normalize('NFKC').toLowerCase().replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60)).replace(/[\s・]/g, '');
+    }
+
+    function renderGameFilters() {
+        const keys = Object.keys(gameCounts).filter(k => k !== 'other');
+        const byCat = {};
+        keys.forEach(k => { const c = gameInfo(k).cat; (byCat[c] = byCat[c] || []).push(k); });
+        const collator = new Intl.Collator('ja');
+        const total = Object.values(gameCounts).reduce((a, n) => a + n, 0);
+
+        document.getElementById('gameCats').innerHTML =
+            [['all', '全部游戏', total]].concat(GAME_CATS.filter(([c]) => byCat[c])
+                .map(([c, label]) => [c, label, byCat[c].reduce((a, k) => a + gameCounts[k], 0)]))
+            .map(([c, label, n]) => {
+                const on = currentCat === c && (c !== 'all' || !selectedGames.size);
+                return `<button class="gc-btn${on ? ' active' : ''}" data-cat="${c}" aria-pressed="${on}">${label} <span class="gf-count">(${n})</span></button>`;
+            }).join('');
+
+        const q = normGameName(document.getElementById('gameFind').value);
+        const html = GAME_CATS.map(([c, label]) => {
+            if (!byCat[c] || (!q && currentCat !== 'all' && currentCat !== c)) return '';
+            const list = byCat[c]
+                .filter(k => { const g = gameInfo(k); return !q || normGameName([g.jp, g.yomi, g.zh, g.alias].join('|')).includes(q); })
+                .sort((a, b) => collator.compare(gameInfo(a).yomi, gameInfo(b).yomi));
+            if (!list.length) return '';
+            return `<div class="gf-group"><div class="gf-group-title">${label}</div><div class="gf-group-list">` + list.map(k => {
+                const g = gameInfo(k), on = selectedGames.has(k);
+                return `<button class="gf-btn${on ? ' active' : ''}" data-game="${escapeHtml(k)}" aria-pressed="${on}">${escapeHtml(g.jp)}` +
+                    (g.zh ? ` <span class="gf-zh" lang="zh-CN">${escapeHtml(g.zh)}</span>` : '') +
+                    ` <span class="gf-count">(${gameCounts[k]})</span></button>`;
+            }).join('') + '</div></div>';
+        }).join('');
+        const tip = selectedGames.size
+            ? `已选：${Array.from(selectedGames, k => escapeHtml(gameInfo(k).jp)).join('、')} <button class="gf-clear" id="gfClear">清除选择</button>`
+            : '点游戏名可筛选，能同时选多款；不选则搜索当前类型的全部游戏。';
+        document.getElementById('gameGroups').innerHTML =
+            (html || '<div class="gf-group">没有找到这款游戏</div>') + `<div class="gf-tip">${tip}</div>`;
+        applyGameHighlights();
+    }
+
+    function onGameFilterChange() {
+        renderGameFilters();
+        updateStatus();
+        performSearch();
+    }
+
+    document.getElementById('gameFilter').addEventListener('click', e => {
+        const cat = e.target.closest('.gc-btn'), game = e.target.closest('.gf-btn');
+        if (cat) {
+            currentCat = cat.dataset.cat;
+            selectedGames.clear();
+            document.getElementById('gameFind').value = '';
+        } else if (game) {
+            const k = game.dataset.game;
+            if (!selectedGames.delete(k)) selectedGames.add(k);
+        } else if (e.target.id === 'gfClear') {
+            selectedGames.clear();
+        } else return;
+        onGameFilterChange();
+    });
+    document.getElementById('gameFind').addEventListener('input', renderGameFilters);
 
     function updateStatus() {
         if (filters.length) return;
         let items = corpusData.filter(d => currentMode === 'skill' ? isSkillItem(d) : !isSkillItem(d));
-        if (currentMode === 'skill' && currentGame !== 'all') {
-            items = items.filter(d => getGroupKey(d) === currentGame);
-        }
+        if (currentMode === 'skill') items = items.filter(matchesGameFilter);
         document.getElementById('status').innerText =
             `当前【${currentMode === 'skill' ? '技能库' : '剧情库'}】共包含 ${items.length} 条数据。`;
     }
@@ -1141,21 +1238,10 @@
             e.currentTarget.classList.add('active');
             currentMode = e.currentTarget.dataset.mode;
             const isSkill = currentMode === 'skill';
-            document.getElementById('gameFilter').style.display = isSkill ? 'flex' : 'none';
+            document.getElementById('gameFilter').style.display = isSkill ? 'block' : 'none';
             document.getElementById('searchInput').placeholder = isSkill
                 ? '输入技能名称、属性或效果关键词 (如：攻撃、奥義)...'
                 : '输入日语或中文关键词开始搜索 (如：お嬢様)...';
-            updateStatus();
-            performSearch();
-        });
-    });
-
-    /* ── 游戏筛选切换 ── */
-    document.querySelectorAll('.gf-btn').forEach(btn => {
-        btn.addEventListener('click', e => {
-            document.querySelectorAll('.gf-btn').forEach(b => b.classList.remove('active'));
-            e.currentTarget.classList.add('active');
-            currentGame = e.currentTarget.dataset.game;
             updateStatus();
             performSearch();
         });
@@ -3126,8 +3212,7 @@
         const toAdd = checked.map(i => scrapeResults[i]);
         if (!toAdd.length) return;
         corpusData = corpusData.concat(toAdd);
-        updateCounts();
-        renderDynamicGameFilters();
+        refreshGameFilters();
         updateStatus();
         document.getElementById('scrapeStatus').textContent =
             `✅ 已添加 ${toAdd.length} 条到本次会话的技能库（切到⚔️技能库标签搜索角色名/技能名即可查看；刷新页面后失效，需永久保存请用「导出 JSONL」）。`;
@@ -3192,8 +3277,7 @@
             await ghPutFile(GH_SAVE_PATH, newContent, msg, sha, token);
 
             corpusData = corpusData.concat(toSave);
-            updateCounts();
-            renderDynamicGameFilters();
+            refreshGameFilters();
             updateStatus();
             const clearMsg = removedCount > 0 ? `（已自动清除 ${removedCount} 条同游戏旧数据）` : '';
             statusEl.textContent = `✅ 已成功写入仓库 ${toSave.length} 条技能文本！${clearMsg}数据库会在几分钟内自动重建，之后刷新页面即可永久检索到（本次会话已可立即搜索）。`;
@@ -3531,10 +3615,11 @@
     }
 
     /* ── 关键词命中：高亮对应游戏标签 ── */
+    let kwGameCounts = {}; // 当前关键词在各游戏的命中数
     function updateGameHighlights() {
-        document.querySelectorAll('.gf-btn').forEach(btn => btn.classList.remove('has-kw-match'));
-        if (!filters.length) return;
-        const counts = {};
+        kwGameCounts = {};
+        if (!filters.length) { applyGameHighlights(); return; }
+        const counts = kwGameCounts;
         for (const d of corpusData) {
             if (!d || !d.text) continue;
             const skill = isSkillItem(d);
@@ -3550,10 +3635,13 @@
             }
             if (ok) { const k = getGroupKey(d); counts[k] = (counts[k] || 0) + 1; }
         }
-        document.querySelectorAll('.gf-btn').forEach(btn => {
-            if (btn.dataset.game !== 'all' && counts[btn.dataset.game] > 0)
-                btn.classList.add('has-kw-match');
-        });
+        applyGameHighlights();
+    }
+
+    function applyGameHighlights() {
+        const cats = new Set(Object.keys(kwGameCounts).map(k => gameInfo(k).cat));
+        document.querySelectorAll('.gf-btn').forEach(b => b.classList.toggle('has-kw-match', kwGameCounts[b.dataset.game] > 0));
+        document.querySelectorAll('.gc-btn').forEach(b => b.classList.toggle('has-kw-match', cats.has(b.dataset.cat)));
     }
 
     /* ── 主搜索逻辑 ── */
@@ -3562,7 +3650,7 @@
         const resultsDiv = document.getElementById('results');
         resultsDiv.innerHTML = '';
         // 无关键词时：仅在技能库且已选定具体分类时才展示该分类全部条目；其余情况直接返回
-        if (!filters.length && (currentMode !== 'skill' || currentGame === 'all')) { updateStatus(); return; }
+        if (!filters.length && (currentMode !== 'skill' || !hasGameFilter())) { updateStatus(); return; }
 
         // Build highlight regex from all include-filters (case-insensitive union)
         const incFilters = filters.filter(f => f.mode === 'include');
@@ -3570,13 +3658,16 @@
         const regex = hlParts.length ? new RegExp(`(${hlParts.join('|')})`, 'gi') : null;
 
         const matched = [];
+        // 同时选了多款游戏时平分 100 条名额，避免全被入库靠前的那款占满
+        const perGame = currentMode === 'skill' && selectedGames.size > 1 ? Math.ceil(100 / selectedGames.size) : 0;
+        const taken = {}, spare = []; // spare：超出名额的结果，其他游戏不够时用来补满 100 条
         for (let i = 0; i < corpusData.length; i++) {
             const d = corpusData[i];
             if (!d || !d.text) continue;
             const skill = isSkillItem(d);
             if (currentMode === 'skill' && !skill) continue;
             if (currentMode === 'dialogue' && skill) continue;
-            if (currentMode === 'skill' && currentGame !== 'all' && getGroupKey(d) !== currentGame) continue;
+            if (currentMode === 'skill' && !matchesGameFilter(d)) continue;
 
             let ok = true;
             for (const f of filters) {
@@ -3587,9 +3678,18 @@
                 if (f.mode === 'exclude' && found)  { ok = false; break; }
             }
             if (ok) {
+                if (perGame) {
+                    const k = getGroupKey(d);
+                    if ((taken[k] || 0) >= perGame) { if (spare.length < 100) spare.push(i); continue; }
+                    taken[k] = (taken[k] || 0) + 1;
+                }
                 matched.push(i);
                 if (matched.length >= 100) break;
             }
+        }
+        if (spare.length && matched.length < 100) {
+            matched.push(...spare.slice(0, 100 - matched.length));
+            matched.sort((a, b) => a - b);
         }
 
         if (!matched.length) {
