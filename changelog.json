@@ -1,19 +1,19 @@
 [
   {
     "date": "2026-12-29",
-    "total": 254695,
+    "total": 254647,
     "changes": [
       {
         "source": "⚔️技能/web_scraped_skills.jsonl",
         "prev": 31382,
-        "curr": 31575,
-        "delta": 193,
+        "curr": 31527,
+        "delta": 145,
         "games": [
           {
             "name": "Gジェネエターナル",
             "prev": 0,
-            "curr": 193,
-            "delta": 193
+            "curr": 145,
+            "delta": 145
           }
         ]
       }
