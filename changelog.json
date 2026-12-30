@@ -1,14 +1,20 @@
 [
   {
     "date": "2026-12-30",
-    "total": 258310,
+    "total": 258283,
     "changes": [
       {
         "source": "⚔️技能/web_scraped_skills.jsonl",
         "prev": 33188,
-        "curr": 35190,
-        "delta": 2002,
+        "curr": 35163,
+        "delta": 1975,
         "games": [
+          {
+            "name": "パズドラ",
+            "prev": 426,
+            "curr": 399,
+            "delta": -27
+          },
           {
             "name": "モンスト",
             "prev": 0,
